@@ -1,0 +1,1488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Metro Dash 3D</title>
+
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    user-select:none;
+}
+
+html,body{
+    width:100%;
+    height:100%;
+    overflow:hidden;
+    background:#111;
+    font-family:Arial,sans-serif;
+}
+
+canvas{
+    display:block;
+}
+
+#hud{
+    position:fixed;
+    top:15px;
+    left:15px;
+    z-index:20;
+    color:white;
+    background:rgba(0,0,0,.6);
+    padding:12px 18px;
+    border-radius:12px;
+    line-height:1.7;
+}
+
+#start{
+    position:fixed;
+    inset:0;
+    z-index:100;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    color:white;
+    text-align:center;
+    background:linear-gradient(#09233ddd,#000e);
+}
+
+#start h1{
+    font-size:55px;
+    color:#00eaff;
+    text-shadow:0 0 25px #008cff;
+    margin-bottom:15px;
+}
+
+#start p{
+    margin:5px;
+}
+
+button{
+    border:0;
+    cursor:pointer;
+}
+
+#play{
+    margin-top:25px;
+    padding:15px 55px;
+    border-radius:12px;
+    background:#00c8ff;
+    color:#00131a;
+    font-size:21px;
+    font-weight:bold;
+}
+
+#play:hover{
+    background:#54e2ff;
+}
+
+#message{
+    position:fixed;
+    bottom:25px;
+    left:50%;
+    transform:translateX(-50%);
+    z-index:30;
+    color:white;
+    background:#000b;
+    padding:10px 18px;
+    border-radius:10px;
+}
+
+#mobile{
+    display:none;
+    position:fixed;
+    bottom:20px;
+    left:50%;
+    transform:translateX(-50%);
+    z-index:50;
+    text-align:center;
+}
+
+.mbtn{
+    width:60px;
+    height:60px;
+    margin:3px;
+    border-radius:12px;
+    background:#000b;
+    border:2px solid white;
+    color:white;
+    font-size:25px;
+}
+
+@media(max-width:700px){
+    #mobile{
+        display:block;
+    }
+
+    #start h1{
+        font-size:38px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div id="start">
+
+    <h1>🚇 METRO DASH 3D</h1>
+
+    <p>Original endless runner</p>
+
+    <br>
+
+    <p>⬅️ A / Left = Move left</p>
+    <p>➡️ D / Right = Move right</p>
+    <p>⬆️ W / Up / Space = Jump</p>
+    <p>⬇️ S / Down = Slide</p>
+
+    <button id="play">
+        PLAY
+    </button>
+
+</div>
+
+<div id="hud">
+    🏃 Score: <span id="score">0</span><br>
+    🪙 Coins: <span id="coins">0</span><br>
+    ⚡ Speed: <span id="speed">1</span>
+</div>
+
+<div id="message">
+    Dodge trains and collect coins!
+</div>
+
+<div id="mobile">
+
+    <button class="mbtn" id="up">▲</button>
+
+    <br>
+
+    <button class="mbtn" id="left">◀</button>
+
+    <button class="mbtn" id="down">▼</button>
+
+    <button class="mbtn" id="right">▶</button>
+
+</div>
+
+
+<script type="module">
+
+import * as THREE from
+"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+
+
+/* =====================================================
+   SCENE
+===================================================== */
+
+const scene =
+    new THREE.Scene();
+
+scene.background =
+    new THREE.Color(0x8bd8ff);
+
+scene.fog =
+    new THREE.Fog(
+        0x8bd8ff,
+        30,
+        180
+    );
+
+
+/* =====================================================
+   CAMERA
+===================================================== */
+
+const camera =
+    new THREE.PerspectiveCamera(
+        65,
+        innerWidth/innerHeight,
+        .1,
+        500
+    );
+
+camera.position.set(
+    0,
+    5,
+    9
+);
+
+
+/* =====================================================
+   RENDERER
+===================================================== */
+
+const renderer =
+    new THREE.WebGLRenderer({
+        antialias:true
+    });
+
+renderer.setSize(
+    innerWidth,
+    innerHeight
+);
+
+renderer.setPixelRatio(
+    Math.min(
+        devicePixelRatio,
+        2
+    )
+);
+
+renderer.shadowMap.enabled=true;
+
+document.body.appendChild(
+    renderer.domElement
+);
+
+
+/* =====================================================
+   LIGHT
+===================================================== */
+
+const sun =
+    new THREE.DirectionalLight(
+        0xffffff,
+        2
+    );
+
+sun.position.set(
+    30,
+    60,
+    20
+);
+
+sun.castShadow=true;
+
+scene.add(sun);
+
+scene.add(
+    new THREE.HemisphereLight(
+        0xffffff,
+        0x304050,
+        1
+    )
+);
+
+
+/* =====================================================
+   TRACK
+===================================================== */
+
+const trackWidth=12;
+
+const ground =
+    new THREE.Mesh(
+        new THREE.BoxGeometry(
+            trackWidth,
+            .4,
+            300
+        ),
+        new THREE.MeshStandardMaterial({
+            color:0x30343b
+        })
+    );
+
+ground.position.set(
+    0,
+    -.2,
+    -100
+);
+
+ground.receiveShadow=true;
+
+scene.add(ground);
+
+
+/* =====================================================
+   LANES
+===================================================== */
+
+const laneX=[
+    -4,
+    0,
+    4
+];
+
+
+function createRail(x){
+
+    const rail =
+        new THREE.Mesh(
+            new THREE.BoxGeometry(
+                .12,
+                .18,
+                300
+            ),
+            new THREE.MeshStandardMaterial({
+                color:0xbfc5ca,
+                metalness:.8
+            })
+        );
+
+    rail.position.set(
+        x,
+        .2,
+        -100
+    );
+
+    scene.add(rail);
+}
+
+createRail(-5.3);
+createRail(-2.7);
+createRail(2.7);
+createRail(5.3);
+
+
+/* =====================================================
+   SLEEPERS
+===================================================== */
+
+for(
+    let z=0;
+    z>-300;
+    z-=4
+){
+
+    const sleeper =
+        new THREE.Mesh(
+            new THREE.BoxGeometry(
+                13,
+                .25,
+                .65
+            ),
+            new THREE.MeshStandardMaterial({
+                color:0x68452c
+            })
+        );
+
+    sleeper.position.set(
+        0,
+        .05,
+        z
+    );
+
+    scene.add(sleeper);
+}
+
+
+/* =====================================================
+   SIDE BUILDINGS
+===================================================== */
+
+function building(
+    x,
+    z,
+    w,
+    h,
+    d,
+    color
+){
+
+    const b =
+        new THREE.Mesh(
+            new THREE.BoxGeometry(
+                w,h,d
+            ),
+            new THREE.MeshStandardMaterial({
+                color
+            })
+        );
+
+    b.position.set(
+        x,
+        h/2,
+        z
+    );
+
+    b.castShadow=true;
+
+    scene.add(b);
+}
+
+
+for(
+    let z=0;
+    z>-250;
+    z-=18
+){
+
+    building(
+        -12,
+        z,
+        7,
+        8+Math.random()*15,
+        12,
+        0x526a85
+    );
+
+    building(
+        12,
+        z,
+        7,
+        8+Math.random()*15,
+        12,
+        0x875e72
+    );
+}
+
+
+/* =====================================================
+   PLAYER
+===================================================== */
+
+const player =
+    new THREE.Group();
+
+
+const body =
+    new THREE.Mesh(
+        new THREE.CapsuleGeometry(
+            .55,
+            1.1,
+            4,
+            8
+        ),
+        new THREE.MeshStandardMaterial({
+            color:0x1479ff
+        })
+    );
+
+body.position.y=1.2;
+
+body.castShadow=true;
+
+player.add(body);
+
+
+const head =
+    new THREE.Mesh(
+        new THREE.SphereGeometry(
+            .42,
+            16,
+            16
+        ),
+        new THREE.MeshStandardMaterial({
+            color:0xffbd91
+        })
+    );
+
+head.position.y=2.25;
+
+head.castShadow=true;
+
+player.add(head);
+
+
+const backpack =
+    new THREE.Mesh(
+        new THREE.BoxGeometry(
+            .65,
+            .8,
+            .3
+        ),
+        new THREE.MeshStandardMaterial({
+            color:0xff3b30
+        })
+    );
+
+backpack.position.set(
+    0,
+    1.25,
+    .45
+);
+
+player.add(backpack);
+
+
+player.position.set(
+    0,
+    0,
+    5
+);
+
+scene.add(player);
+
+
+/* =====================================================
+   GAME VARIABLES
+===================================================== */
+
+let running=false;
+
+let lane=1;
+
+let targetX=0;
+
+let jumping=false;
+
+let sliding=false;
+
+let velocityY=0;
+
+let score=0;
+
+let coinCount=0;
+
+let gameSpeed=.55;
+
+let spawnTimer=0;
+
+let coinTimer=0;
+
+let objects=[];
+
+
+/* =====================================================
+   INPUT
+===================================================== */
+
+const keys={};
+
+
+document.addEventListener(
+    "keydown",
+    e=>{
+
+        if(keys[e.code])
+            return;
+
+        keys[e.code]=true;
+
+
+        if(
+            !running
+        )
+            return;
+
+
+        if(
+            e.code==="ArrowLeft" ||
+            e.code==="KeyA"
+        ){
+
+            moveLane(-1);
+        }
+
+
+        if(
+            e.code==="ArrowRight" ||
+            e.code==="KeyD"
+        ){
+
+            moveLane(1);
+        }
+
+
+        if(
+            e.code==="ArrowUp" ||
+            e.code==="KeyW" ||
+            e.code==="Space"
+        ){
+
+            jump();
+        }
+
+
+        if(
+            e.code==="ArrowDown" ||
+            e.code==="KeyS"
+        ){
+
+            slide();
+        }
+    }
+);
+
+
+document.addEventListener(
+    "keyup",
+    e=>{
+
+        keys[e.code]=false;
+
+        if(
+            e.code==="ArrowDown" ||
+            e.code==="KeyS"
+        ){
+
+            sliding=false;
+        }
+    }
+);
+
+
+/* =====================================================
+   LANE MOVEMENT
+===================================================== */
+
+function moveLane(
+    amount
+){
+
+    lane += amount;
+
+    lane =
+        Math.max(
+            0,
+            Math.min(
+                2,
+                lane
+            )
+        );
+
+    targetX =
+        laneX[lane];
+}
+
+
+/* =====================================================
+   JUMP
+===================================================== */
+
+function jump(){
+
+    if(
+        !jumping &&
+        !sliding
+    ){
+
+        jumping=true;
+
+        velocityY=.32;
+    }
+}
+
+
+/* =====================================================
+   SLIDE
+===================================================== */
+
+function slide(){
+
+    if(!jumping){
+
+        sliding=true;
+
+        setTimeout(
+            ()=>{
+                sliding=false;
+            },
+            650
+        );
+    }
+}
+
+
+/* =====================================================
+   TRAIN
+===================================================== */
+
+function createTrain(){
+
+    const laneIndex =
+        Math.floor(
+            Math.random()*3
+        );
+
+
+    const train =
+        new THREE.Group();
+
+
+    const main =
+        new THREE.Mesh(
+            new THREE.BoxGeometry(
+                3.3,
+                4.2,
+                9
+            ),
+            new THREE.MeshStandardMaterial({
+                color:
+                    Math.random()<.5
+                    ?0xe53935
+                    :0x1565c0
+            })
+        );
+
+    main.position.y=2.1;
+
+    main.castShadow=true;
+
+    train.add(main);
+
+
+    /* Windows */
+
+    for(
+        let i=0;
+        i<3;
+        i++
+    ){
+
+        const window =
+            new THREE.Mesh(
+                new THREE.BoxGeometry(
+                    2.2,
+                    .9,
+                    .08
+                ),
+                new THREE.MeshStandardMaterial({
+                    color:0x9eefff,
+                    metalness:.4
+                })
+            );
+
+        window.position.set(
+            0,
+            2.7,
+            -2.5+i*2.4
+        );
+
+        train.add(window);
+    }
+
+
+    train.position.set(
+        laneX[laneIndex],
+        0,
+        -90
+    );
+
+
+    train.userData.type=
+        "train";
+
+
+    scene.add(train);
+
+    objects.push(train);
+}
+
+
+/* =====================================================
+   BARRIER
+===================================================== */
+
+function createBarrier(){
+
+    const laneIndex =
+        Math.floor(
+            Math.random()*3
+        );
+
+
+    const barrier =
+        new THREE.Mesh(
+            new THREE.BoxGeometry(
+                3.1,
+                1.2,
+                1.2
+            ),
+            new THREE.MeshStandardMaterial({
+                color:0xff9d00
+            })
+        );
+
+
+    barrier.position.set(
+        laneX[laneIndex],
+        .6,
+        -90
+    );
+
+
+    barrier.userData.type=
+        "barrier";
+
+
+    scene.add(barrier);
+
+    objects.push(barrier);
+}
+
+
+/* =====================================================
+   COIN
+===================================================== */
+
+function createCoin(){
+
+    const laneIndex =
+        Math.floor(
+            Math.random()*3
+        );
+
+
+    const coin =
+        new THREE.Mesh(
+            new THREE.TorusGeometry(
+                .45,
+                .13,
+                10,
+                20
+            ),
+            new THREE.MeshStandardMaterial({
+                color:0xffd700,
+                metalness:.8,
+                emissive:0x6b4b00
+            })
+        );
+
+
+    coin.rotation.x=
+        Math.PI/2;
+
+
+    coin.position.set(
+        laneX[laneIndex],
+        1.4,
+        -90
+    );
+
+
+    coin.userData.type=
+        "coin";
+
+
+    scene.add(coin);
+
+    objects.push(coin);
+}
+
+
+/* =====================================================
+   POWERUP
+===================================================== */
+
+function createPowerup(){
+
+    const laneIndex =
+        Math.floor(
+            Math.random()*3
+        );
+
+
+    const power =
+        new THREE.Mesh(
+            new THREE.OctahedronGeometry(
+                .65
+            ),
+            new THREE.MeshStandardMaterial({
+                color:0x00ffcc,
+                emissive:0x008877
+            })
+        );
+
+
+    power.position.set(
+        laneX[laneIndex],
+        1.4,
+        -90
+    );
+
+
+    power.userData.type=
+        "power";
+
+
+    scene.add(power);
+
+    objects.push(power);
+}
+
+
+/* =====================================================
+   SPAWNER
+===================================================== */
+
+function spawn(){
+
+    const r=Math.random();
+
+
+    if(
+        r<.48
+    ){
+
+        createTrain();
+
+    }else if(
+        r<.75
+    ){
+
+        createBarrier();
+
+    }else if(
+        r<.95
+    ){
+
+        createCoin();
+
+    }else{
+
+        createPowerup();
+    }
+}
+
+
+/* =====================================================
+   COLLISION
+===================================================== */
+
+function collision(
+    object
+){
+
+    const dx =
+        Math.abs(
+            object.position.x-
+            player.position.x
+        );
+
+
+    const dz =
+        Math.abs(
+            object.position.z-
+            player.position.z
+        );
+
+
+    if(
+        dx<1.5 &&
+        dz<2
+    ){
+
+        if(
+            object.userData.type===
+            "coin"
+        ){
+
+            collectCoin(
+                object
+            );
+
+            return;
+        }
+
+
+        if(
+            object.userData.type===
+            "power"
+        ){
+
+            collectPower(
+                object
+            );
+
+            return;
+        }
+
+
+        if(
+            object.userData.type===
+            "barrier"
+        ){
+
+            if(
+                player.position.y>.9 ||
+                sliding
+            ){
+
+                return;
+            }
+
+
+            gameOver();
+
+            return;
+        }
+
+
+        if(
+            object.userData.type===
+            "train"
+        ){
+
+            if(
+                player.position.y>3.1
+            ){
+
+                return;
+            }
+
+
+            gameOver();
+        }
+    }
+}
+
+
+/* =====================================================
+   COLLECT COIN
+===================================================== */
+
+function collectCoin(
+    object
+){
+
+    coinCount++;
+
+    score+=100;
+
+    scene.remove(object);
+
+    objects.splice(
+        objects.indexOf(object),
+        1
+    );
+
+    showMessage(
+        "🪙 +100"
+    );
+}
+
+
+/* =====================================================
+   POWER
+===================================================== */
+
+let boostTime=0;
+
+
+function collectPower(
+    object
+){
+
+    boostTime=500;
+
+    score+=250;
+
+    scene.remove(object);
+
+    objects.splice(
+        objects.indexOf(object),
+        1
+    );
+
+    showMessage(
+        "⚡ SPEED BOOST!"
+    );
+}
+
+
+/* =====================================================
+   GAME OVER
+===================================================== */
+
+function gameOver(){
+
+    running=false;
+
+
+    document.getElementById(
+        "start"
+    ).style.display="flex";
+
+
+    document.querySelector(
+        "#start h1"
+    ).textContent=
+        "💥 RUN OVER";
+
+
+    document.querySelector(
+        "#start p"
+    ).textContent=
+        "Score: "+
+        Math.floor(score)+
+        " | Coins: "+
+        coinCount;
+
+
+    document.getElementById(
+        "play"
+    ).textContent=
+        "RUN AGAIN";
+}
+
+
+/* =====================================================
+   START
+===================================================== */
+
+document.getElementById(
+    "play"
+).onclick=()=>{
+
+    resetGame();
+
+    document.getElementById(
+        "start"
+    ).style.display="none";
+
+    running=true;
+};
+
+
+/* =====================================================
+   RESET
+===================================================== */
+
+function resetGame(){
+
+    objects.forEach(
+        o=>{
+            scene.remove(o);
+        }
+    );
+
+    objects=[];
+
+
+    lane=1;
+
+    targetX=0;
+
+    player.position.set(
+        0,
+        0,
+        5
+    );
+
+
+    jumping=false;
+
+    sliding=false;
+
+    velocityY=0;
+
+    score=0;
+
+    coinCount=0;
+
+    gameSpeed=.55;
+
+    spawnTimer=0;
+
+    coinTimer=0;
+
+    boostTime=0;
+}
+
+
+/* =====================================================
+   UPDATE PLAYER
+===================================================== */
+
+function updatePlayer(){
+
+    player.position.x +=
+        (targetX-player.position.x)
+        *.18;
+
+
+    /* Jump */
+
+    velocityY-=.015;
+
+    player.position.y+=
+        velocityY;
+
+
+    if(
+        player.position.y<=0
+    ){
+
+        player.position.y=0;
+
+        velocityY=0;
+
+        jumping=false;
+    }
+
+
+    /* Slide */
+
+    if(sliding){
+
+        player.scale.y=.55;
+
+    }else{
+
+        player.scale.y=1;
+    }
+
+
+    /* Camera */
+
+    camera.position.x =
+        player.position.x*.45;
+
+
+    camera.position.y =
+        4.2+
+        player.position.y*.25;
+
+
+    camera.lookAt(
+        player.position.x,
+        1.4+
+        player.position.y,
+        -12
+    );
+}
+
+
+/* =====================================================
+   UPDATE OBJECTS
+===================================================== */
+
+function updateObjects(){
+
+    for(
+        let i=objects.length-1;
+        i>=0;
+        i--
+    ){
+
+        const object =
+            objects[i];
+
+
+        object.position.z +=
+            gameSpeed;
+
+
+        if(
+            object.userData.type===
+            "coin" ||
+            object.userData.type===
+            "power"
+        ){
+
+            object.rotation.y+=.08;
+        }
+
+
+        collision(object);
+
+
+        if(
+            object.position.z>15
+        ){
+
+            scene.remove(object);
+
+            objects.splice(
+                i,
+                1
+            );
+        }
+    }
+}
+
+
+/* =====================================================
+   UPDATE GAME
+===================================================== */
+
+function updateGame(){
+
+    if(!running)
+        return;
+
+
+    updatePlayer();
+
+    updateObjects();
+
+
+    spawnTimer--;
+
+    if(
+        spawnTimer<=0
+    ){
+
+        spawn();
+
+        spawnTimer =
+            Math.max(
+                18,
+                55-
+                score/400
+            );
+    }
+
+
+    score +=
+        gameSpeed*.35;
+
+
+    gameSpeed +=
+        .000035;
+
+
+    if(
+        boostTime>0
+    ){
+
+        boostTime--;
+
+        gameSpeed += .003;
+    }
+
+
+    document.getElementById(
+        "score"
+    ).textContent=
+        Math.floor(score);
+
+
+    document.getElementById(
+        "coins"
+    ).textContent=
+        coinCount;
+
+
+    document.getElementById(
+        "speed"
+    ).textContent=
+        gameSpeed.toFixed(1);
+}
+
+
+/* =====================================================
+   MESSAGE
+===================================================== */
+
+let messageTimeout;
+
+
+function showMessage(
+    text
+){
+
+    const el =
+        document.getElementById(
+            "message"
+        );
+
+
+    el.textContent=text;
+
+
+    clearTimeout(
+        messageTimeout
+    );
+
+
+    messageTimeout=
+        setTimeout(
+            ()=>{
+                el.textContent=
+                    "Dodge trains and collect coins!";
+            },
+            1000
+        );
+}
+
+
+/* =====================================================
+   MOBILE
+===================================================== */
+
+function mobileButton(
+    id,
+    action
+){
+
+    document.getElementById(
+        id
+    ).addEventListener(
+        "touchstart",
+        e=>{
+            e.preventDefault();
+            action();
+        }
+    );
+}
+
+
+mobileButton(
+    "left",
+    ()=>moveLane(-1)
+);
+
+mobileButton(
+    "right",
+    ()=>moveLane(1)
+);
+
+mobileButton(
+    "up",
+    ()=>jump()
+);
+
+mobileButton(
+    "down",
+    ()=>slide()
+);
+
+
+/* =====================================================
+   ANIMATION
+===================================================== */
+
+function animate(){
+
+    requestAnimationFrame(
+        animate
+    );
+
+
+    updateGame();
+
+
+    renderer.render(
+        scene,
+        camera
+    );
+}
+
+
+animate();
+
+
+/* =====================================================
+   RESIZE
+===================================================== */
+
+window.addEventListener(
+    "resize",
+    ()=>{
+
+        camera.aspect=
+            innerWidth/
+            innerHeight;
+
+        camera.updateProjectionMatrix();
+
+        renderer.setSize(
+            innerWidth,
+            innerHeight
+        );
+    }
+);
+
+</script>
+
+</body>
+</html>
